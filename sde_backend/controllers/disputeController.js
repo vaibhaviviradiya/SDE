@@ -5,6 +5,10 @@ const Order = require('../models/order');
 exports.createDispute = async (req, res) => {
   try {
     const { orderId, reason, details, attachments } = req.body;
+    const attachmentPaths = [
+      ...(Array.isArray(attachments) ? attachments : attachments ? [attachments] : []),
+      ...(req.files || []).map(file => `/uploads/${file.filename}`)
+    ];
     const order = await Order.findById(orderId);
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
@@ -18,7 +22,7 @@ exports.createDispute = async (req, res) => {
       raisedAgainst,
       reason,
       details,
-      attachments
+      attachments: attachmentPaths
     });
 
     await dispute.save();

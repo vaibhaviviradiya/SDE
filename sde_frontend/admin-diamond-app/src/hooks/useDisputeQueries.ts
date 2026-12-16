@@ -1,7 +1,8 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import axios from 'axios';
 
-const API_URL = 'http://localhost:3000';
+export const DISPUTE_FILES_BASE_URL = 'http://localhost:3000';
+const API_URL = DISPUTE_FILES_BASE_URL;
 
 export type Dispute = {
   _id: string;

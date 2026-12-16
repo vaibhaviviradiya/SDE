@@ -1,6 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useDisputeQueries } from '../hooks/useDisputeQueries';
+import { DISPUTE_FILES_BASE_URL, useDisputeQueries } from '../hooks/useDisputeQueries';
+
+const getAttachmentUrl = (attachment: string) => {
+  if (/^https?:\/\//i.test(attachment)) return attachment;
+
+  const storedPath = attachment
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '');
+  const path =
+    storedPath.match(/(?:^|\/)public\/(.+)$/i)?.[1] ||
+    storedPath.match(/(?:^|\/)(uploads\/.+)$/i)?.[1] ||
+    storedPath;
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+
+  return `${DISPUTE_FILES_BASE_URL}/${encodedPath}`;
+};
+
+const isImageAttachment = (attachment: string) => /\.(jpe?g|png|webp)(?:$|[?#])/i.test(attachment);
 
 const DisputeDetails: React.FC = () => {
   const { id } = useParams();
@@ -8,10 +25,51 @@ const DisputeDetails: React.FC = () => {
   const { useGetDisputeById, useMarkFinanceNotified } = useDisputeQueries();
   const { data: dispute, isLoading } = useGetDisputeById(id);
   const markMutation = useMarkFinanceNotified();
+  const [locallyNotified, setLocallyNotified] = useState(false);
 
   if (isLoading) return <div className="p-6 text-gray-400">Loading...</div>;
 
   if (!dispute) return <div className="p-6 text-gray-400">Dispute not found</div>;
+
+  const orderId =
+    typeof dispute.orderId === 'object'
+      ? dispute.orderId?._id || dispute.orderId?.orderId
+      : dispute.orderId;
+
+  const getNotifiedOrders = (): string[] => {
+    try {
+      return JSON.parse(localStorage.getItem('notifiedDisputeOrders') || '[]');
+    } catch {
+      return [];
+    }
+  };
+
+  const alreadyNotified =
+    Boolean(dispute.financeNotified) ||
+    locallyNotified ||
+    (orderId ? getNotifiedOrders().includes(String(orderId)) : false);
+
+  const handleMarkFinanceNotified = () => {
+    if (!id || alreadyNotified) return;
+
+    markMutation.mutate(id, {
+      onSuccess: () => {
+        if (orderId) {
+          const notifiedOrders = getNotifiedOrders();
+          const normalizedOrderId = String(orderId);
+
+          if (!notifiedOrders.includes(normalizedOrderId)) {
+            localStorage.setItem(
+              'notifiedDisputeOrders',
+              JSON.stringify([...notifiedOrders, normalizedOrderId]),
+            );
+          }
+
+          setLocallyNotified(true);
+        }
+      },
+    });
+  };
 
   return (
     <div className="min-h-screen p-6 bg-black">
@@ -34,25 +92,49 @@ const DisputeDetails: React.FC = () => {
         {Array.isArray(dispute.attachments) && dispute.attachments.length > 0 && (
           <div className="mt-4">
             <p className="text-sm font-bold mb-2 text-gray-300">Attachments</p>
-            <ul className="list-disc list-inside text-gray-300">
-              {dispute.attachments.map((a, i) => (
-                <li key={i}><a href={a} target="_blank" rel="noreferrer" className="text-[#d4af37] underline">Attachment {i + 1}</a></li>
-              ))}
-            </ul>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {dispute.attachments.map((attachment, i) => {
+                const attachmentUrl = getAttachmentUrl(attachment);
+
+                return (
+                  <a
+                    key={`${attachment}-${i}`}
+                    href={attachmentUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#d4af37] underline"
+                  >
+                    {isImageAttachment(attachment) ? (
+                      <img
+                        src={attachmentUrl}
+                        alt={`Dispute evidence ${i + 1}`}
+                        loading="lazy"
+                        className="h-48 w-full rounded border border-gray-800 bg-gray-900 object-contain"
+                      />
+                    ) : (
+                      `Attachment ${i + 1}`
+                    )}
+                  </a>
+                );
+              })}
+            </div>
           </div>
         )}
 
         <div className="mt-6 flex gap-3">
-          <button
-            onClick={() => {
-              markMutation.mutate(id || '', {
-                onSuccess: () => alert('Finance notified for this dispute'),
-              });
-            }}
-            className="px-4 py-2 bg-[#d4af37] text-black font-bold rounded"
-          >
-            Mark Finance Notified
-          </button>
+          {alreadyNotified ? (
+            <div className="px-4 py-2 bg-green-600 text-white font-bold rounded cursor-default">
+              ✓ Finance Notified &amp; Funds Frozen
+            </div>
+          ) : (
+            <button
+              onClick={handleMarkFinanceNotified}
+              disabled={markMutation.isPending}
+              className="px-4 py-2 bg-[#d4af37] text-black font-bold rounded disabled:opacity-50"
+            >
+              {markMutation.isPending ? 'Notifying Finance...' : 'Mark Finance Notified'}
+            </button>
+          )}
           <button onClick={() => navigate('/disputes')} className="px-4 py-2 border border-gray-700 rounded text-gray-300">Back to list</button>
         </div>
       </div>

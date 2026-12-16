@@ -116,6 +116,18 @@ const EscrowManagement: React.FC = () => {
     );
   };
 
+  const getNotifiedDisputeOrders = (): string[] => {
+    try {
+      return JSON.parse(localStorage.getItem('notifiedDisputeOrders') || '[]');
+    } catch {
+      return [];
+    }
+  };
+
+  const isDisputedOrder = (order: Order, notifiedOrders: string[]) =>
+    notifiedOrders.includes(String(order._id)) ||
+    notifiedOrders.includes(String(order.orderId));
+
   return (
     <div className="min-h-screen bg-[#111111] text-gray-300 p-6">
       <div className="max-w-7xl mx-auto">
@@ -187,7 +199,7 @@ const EscrowManagement: React.FC = () => {
             <table className="w-full">
               <thead className="bg-[#111111] border-b border-gray-800">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">Order ID</th>
+                  {/* <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">Order ID</th> */}
                   <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">Diamond Info</th>
                   <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">Total Amount</th>
                   <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">Buyer/Seller</th>
@@ -195,12 +207,17 @@ const EscrowManagement: React.FC = () => {
                   <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
+              
               <tbody className="divide-y divide-gray-800">
-                {filteredOrders.map((order: Order) => (
-                  <tr key={order._id} className="hover:bg-[#111111] transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-white">
-                      {order.orderId}
-                    </td>
+                {filteredOrders.map((order: Order) => {
+                  const notifiedOrders = getNotifiedDisputeOrders();
+                  const isDisputed = isDisputedOrder(order, notifiedOrders);
+
+                  return (
+                  <tr key={order._id} className={`${isDisputed ? 'bg-red-950/30 border-l-4 border-red-500' : 'hover:bg-[#111111]'} transition-colors`}>
+                    {/* <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-white">
+                      {order._id}
+                    </td> */}
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-300">
                       {order.diamondId?.shape} {order.diamondId?.carat}ct
                     </td>
@@ -211,17 +228,38 @@ const EscrowManagement: React.FC = () => {
                       {order.buyerId?.companyName} / {order.sellerId?.companyName}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      {getStatusBadge(getDisplayStatus(order))}
+                      <div className="flex items-center gap-2">
+                        {getStatusBadge(getDisplayStatus(order))}
+                        {isDisputed && (
+                          <span className="px-2 py-1 rounded-full text-xs font-medium text-white bg-red-600">
+                            ⚠️ Dispute Hold
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       {(() => {
                         const displayStatus = getDisplayStatus(order);
 
+                        if (isDisputed) {
+                          return (
+                            <div>
+                              <button
+                                disabled
+                                className="flex items-center gap-1 px-3 py-1 bg-red-900/70 text-red-200 rounded-lg cursor-not-allowed"
+                              >
+                                🔒 Payment Frozen (Dispute)
+                              </button>
+                              <p className="mt-1 text-xs text-red-400">Resolve dispute to unlock</p>
+                            </div>
+                          );
+                        }
+
                         if (displayStatus === 'pending') {
                           return (
                             <button
                               onClick={() => handleVerifyDeposit(order._id)}
-                              disabled={verifyDepositMutation.isLoading}
+                              disabled={verifyDepositMutation.isPending}
                               className="flex items-center gap-1 px-3 py-1 bg-[#d4af37] text-black rounded-lg hover:bg-[#b8942a] transition-colors disabled:opacity-50"
                             >
                               <CheckCircle className="w-4 h-4" />
@@ -234,7 +272,7 @@ const EscrowManagement: React.FC = () => {
                           return (
                             <button
                               onClick={() => handleReleaseFunds(order._id)}
-                              disabled={releaseFundsMutation.isLoading}
+                              disabled={releaseFundsMutation.isPending}
                               className="flex items-center gap-1 px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50"
                             >
                               <DollarSign className="w-4 h-4" />
@@ -252,7 +290,8 @@ const EscrowManagement: React.FC = () => {
                       })()}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
